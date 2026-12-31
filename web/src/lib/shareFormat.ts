@@ -3,7 +3,6 @@ import { PHONE_HINT } from './phone';
 import type {
   Match,
   Matchday,
-  Player,
   Season,
   SeasonStanding,
   WeightedSeasonStanding,
@@ -75,7 +74,7 @@ export function formatSeasonWeightedRankingShare(
   return [header, '', ...lines].join('\n');
 }
 
-export function formatPasswordResetShare(player: Player, temporaryPassword: string): string {
+export function formatPasswordResetShare(temporaryPassword: string): string {
   return [
     `This is your login for Popla Cup at ${window.location.origin}.`,
     '',

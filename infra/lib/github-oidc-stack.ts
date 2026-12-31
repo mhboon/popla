@@ -56,11 +56,6 @@ export class GithubOidcStack extends Stack {
       clientIds: ['sts.amazonaws.com'],
     });
 
-    // GitHub can append immutable owner/repo IDs to the sub claim (e.g.
-    // "repo:owner@123/repo@456:ref:..." instead of "repo:owner/repo:ref:..."),
-    // depending on account-level OIDC settings outside this repo's control.
-    // Wildcard right after the owner/repo names so the trust matches either
-    // form without hardcoding those IDs into committed source.
     if (!GITHUB_REPO_REGEX.test(props.githubRepo)) {
       throw new Error(`githubRepo must be "<owner>/<repo>", got "${props.githubRepo}"`);
     }
