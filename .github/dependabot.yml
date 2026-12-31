@@ -16,6 +16,12 @@ updates:
       npm-dependencies:
         patterns:
           - "*"
+    ignore:
+      # v10 dropped the exports web/src/lib/auth.ts is built on (CognitoUser,
+      # CognitoUserPool, ...), so a major bump fails the web build and blocks
+      # the whole group. Remove this once sign-in has been migrated.
+      - dependency-name: "amazon-cognito-identity-js"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
