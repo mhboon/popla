@@ -217,7 +217,7 @@ export function ParticipantPage() {
               </p>
               <ShareButton
                 title="Popla Cup login"
-                text={formatPasswordResetShare(player, resetPassword)}
+                text={formatPasswordResetShare(resetPassword)}
                 label="Share login"
               />{' '}
               <button type="button" onClick={() => setResetPassword(null)}>
