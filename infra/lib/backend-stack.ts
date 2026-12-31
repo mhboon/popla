@@ -256,7 +256,7 @@ export class PoplaBackendStack extends Stack {
 
     const generateRoundFn = new NodejsFunction(this, 'GenerateRoundFn', {
       entry: path.join(__dirname, '../lambda/generate-round/index.ts'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: Duration.seconds(10),
       environment: { ...lambdaEnv, PLAYERS_TABLE: playersTable.tableName },
     });
@@ -277,7 +277,7 @@ export class PoplaBackendStack extends Stack {
 
     const regenerateRoundFn = new NodejsFunction(this, 'RegenerateRoundFn', {
       entry: path.join(__dirname, '../lambda/regenerate-round/index.ts'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: Duration.seconds(10),
       environment: { ...lambdaEnv, PLAYERS_TABLE: playersTable.tableName },
     });
@@ -292,7 +292,7 @@ export class PoplaBackendStack extends Stack {
 
     const switchRoundPlayersFn = new NodejsFunction(this, 'SwitchRoundPlayersFn', {
       entry: path.join(__dirname, '../lambda/switch-round-players/index.ts'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: Duration.seconds(10),
       environment: lambdaEnv,
     });
@@ -301,7 +301,7 @@ export class PoplaBackendStack extends Stack {
 
     const replaceMatchdayParticipantFn = new NodejsFunction(this, 'ReplaceMatchdayParticipantFn', {
       entry: path.join(__dirname, '../lambda/replace-matchday-participant/index.ts'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: Duration.seconds(10),
       environment: lambdaEnv,
     });
@@ -311,7 +311,7 @@ export class PoplaBackendStack extends Stack {
 
     const closeMatchdayFn = new NodejsFunction(this, 'CloseMatchdayFn', {
       entry: path.join(__dirname, '../lambda/close-matchday/index.ts'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: Duration.seconds(10),
       environment: lambdaEnv,
     });
@@ -394,7 +394,7 @@ export class PoplaBackendStack extends Stack {
     // infra/lambda/get-season-ranking.
     const getSeasonRankingFn = new NodejsFunction(this, 'GetSeasonRankingFn', {
       entry: path.join(__dirname, '../lambda/get-season-ranking/index.ts'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: Duration.seconds(10),
       environment: {
         SEASON_STANDINGS_TABLE: seasonStandingsTable.tableName,
@@ -427,7 +427,7 @@ export class PoplaBackendStack extends Stack {
     // average, qualification threshold), not a plain indexed read.
     const getSeasonWeightedRankingFn = new NodejsFunction(this, 'GetSeasonWeightedRankingFn', {
       entry: path.join(__dirname, '../lambda/get-season-weighted-ranking/index.ts'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: Duration.seconds(10),
       environment: {
         MATCHDAYS_TABLE: matchdaysTable.tableName,
@@ -454,7 +454,7 @@ export class PoplaBackendStack extends Stack {
 
     const updateMatchdayFn = new NodejsFunction(this, 'UpdateMatchdayFn', {
       entry: path.join(__dirname, '../lambda/update-matchday/index.ts'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: Duration.seconds(10),
       environment: lambdaEnv,
     });
@@ -476,7 +476,7 @@ export class PoplaBackendStack extends Stack {
 
     const setMatchdayJoiningFn = new NodejsFunction(this, 'SetMatchdayJoiningFn', {
       entry: path.join(__dirname, '../lambda/set-matchday-joining/index.ts'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: Duration.seconds(10),
       environment: { ...lambdaEnv, PLAYERS_TABLE: playersTable.tableName },
     });
@@ -499,7 +499,7 @@ export class PoplaBackendStack extends Stack {
 
     const reconcileMatchdayRosterFn = new NodejsFunction(this, 'ReconcileMatchdayRosterFn', {
       entry: path.join(__dirname, '../lambda/reconcile-matchday-roster/index.ts'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: Duration.seconds(10),
       environment: lambdaEnv,
     });
@@ -534,7 +534,7 @@ export class PoplaBackendStack extends Stack {
 
     const createPlayerFn = new NodejsFunction(this, 'CreatePlayerFn', {
       entry: path.join(__dirname, '../lambda/create-player/index.ts'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: Duration.seconds(10),
       environment: playerAuthEnv,
     });
@@ -568,7 +568,7 @@ export class PoplaBackendStack extends Stack {
 
     const updatePlayerFn = new NodejsFunction(this, 'UpdatePlayerFn', {
       entry: path.join(__dirname, '../lambda/update-player/index.ts'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: Duration.seconds(10),
       environment: playerAuthEnv,
     });
@@ -596,7 +596,7 @@ export class PoplaBackendStack extends Stack {
 
     const promoteAdminFn = new NodejsFunction(this, 'PromoteAdminFn', {
       entry: path.join(__dirname, '../lambda/promote-admin/index.ts'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: Duration.seconds(10),
       environment: playerAuthEnv,
     });
@@ -618,7 +618,7 @@ export class PoplaBackendStack extends Stack {
 
     const demoteAdminFn = new NodejsFunction(this, 'DemoteAdminFn', {
       entry: path.join(__dirname, '../lambda/demote-admin/index.ts'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: Duration.seconds(10),
       environment: playerAuthEnv,
     });
@@ -640,7 +640,7 @@ export class PoplaBackendStack extends Stack {
 
     const resetParticipantPasswordFn = new NodejsFunction(this, 'ResetParticipantPasswordFn', {
       entry: path.join(__dirname, '../lambda/reset-participant-password/index.ts'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: Duration.seconds(10),
       environment: playerAuthEnv,
     });
@@ -667,7 +667,7 @@ export class PoplaBackendStack extends Stack {
 
     const listAdminsFn = new NodejsFunction(this, 'ListAdminsFn', {
       entry: path.join(__dirname, '../lambda/list-admins/index.ts'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: Duration.seconds(10),
       environment: { USER_POOL_ID: userPool.userPoolId },
     });
@@ -732,7 +732,7 @@ export class PoplaBackendStack extends Stack {
 
     const backupFn = new NodejsFunction(this, 'BackupTablesFn', {
       entry: path.join(__dirname, '../lambda/backup-tables/index.ts'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: Duration.minutes(5),
       environment: {
         BUCKET_NAME: backupBucket.bucketName,
@@ -753,7 +753,7 @@ export class PoplaBackendStack extends Stack {
     // Needs backupBucket (above) for its pre-delete S3 export.
     const deleteLatestMatchdayFn = new NodejsFunction(this, 'DeleteLatestMatchdayFn', {
       entry: path.join(__dirname, '../lambda/delete-latest-matchday/index.ts'),
-      runtime: lambda.Runtime.NODEJS_22_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: Duration.seconds(10),
       environment: { ...lambdaEnv, BACKUP_BUCKET_NAME: backupBucket.bucketName },
     });
