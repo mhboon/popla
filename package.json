@@ -26,7 +26,6 @@
     "playwright": "^1.65.0"
   },
   "allowScripts": {
-    "esbuild@0.28.2": true,
-    "esbuild@0.25.12": true
+    "esbuild@0.28.2": true
   }
 }
