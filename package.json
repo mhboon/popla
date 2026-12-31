@@ -6,7 +6,7 @@
     "web"
   ],
   "engines": {
-    "node": ">=22"
+    "node": ">=26"
   },
   "scripts": {
     "prepare": "husky",
