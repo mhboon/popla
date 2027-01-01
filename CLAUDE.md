@@ -22,7 +22,11 @@ making changes.
   GitHub Actions secrets. See `README.md` and
   `infra/lib/github-oidc-stack.ts` for the reasoning — it's not just "the
   repo is public," it also covers keeping the account ID out of CI log
-  output via GitHub's secret-masking.
+  output. The secret does not do that (GitHub masks its exact text, not
+  the account ID inside it); `mask-aws-account-id` in `deploy.yml` does.
+- In `deploy.yml`, only the `deploy` job may have `id-token: write`, and it
+  runs no project or dependency code except the CDK CLI. Anything that
+  installs, builds or tests goes in the other jobs.
 
 ## Git workflow
 

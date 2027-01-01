@@ -1,15 +1,15 @@
-# Deploys the CDK app on every push to main.
+# Deploys the CDK app on every push to main, and daily.
 #
-# AWS auth uses GitHub OIDC (see infra/lib/github-oidc-stack.ts) — no
-# long-lived AWS access keys are stored in this repo or as secrets. The
-# only account-specific value involved, the deploy role's ARN, lives ONLY
-# as the AWS_DEPLOY_ROLE_ARN repo secret below. That matters beyond just
-# "not committed": because it's registered as a GitHub secret, GitHub
-# automatically redacts its value — including the AWS account ID embedded
-# in it — from this workflow's log output, even output produced by `cdk
-# deploy` itself (which otherwise prints stack/resource ARNs containing
-# the account ID). Do not echo secrets. or otherwise print the account ID
-# directly; that would defeat the masking.
+# The deploy role can reach administrator rights (through the CDK bootstrap roles), so the work is split:
+#   build   installs, checks, builds and synthesises. Runs all project and dependency code, cannot ask for AWS access.
+#   deploy  the only job that can (id-token: write). Runs just the CDK CLI from the lockfile on the files of build.
+#   smoke   checks the live site, again without AWS access.
+#
+# AWS auth uses GitHub OIDC (see infra/lib/github-oidc-stack.ts): no long-lived AWS access keys are stored anywhere.
+# The account ID stays out of the public logs in two ways: build has no credentials and so never knows it, and deploy
+# masks it (mask-aws-account-id). Keeping the role ARN in a secret is not enough: GitHub only hides the exact text of a
+# secret, so the same number in a stack ARN would show. A mask works for one job only, so a job that gets AWS
+# credentials needs its own, and GitHub drops a job output that contains a masked value.
 name: Deploy
 
 on:
@@ -22,7 +22,6 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  id-token: write
   contents: read
 
 concurrency:
@@ -30,95 +29,185 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  check:
     runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
     steps:
-      # AWS_DEPLOY_ROLE_ARN / AWS_REGION only exist once the one-time OIDC
-      # bootstrap in README.md has been done (see infra/lib/github-oidc-stack.ts).
-      # Until then, every later step is skipped rather than failing the
-      # job — this is expected on a fresh clone/fork, not a broken pipeline.
-      - name: Check AWS deploy configuration
+      # Before the one-time setup in README.md is done (a fresh clone or fork), the deploy is skipped and nothing fails.
+      # After it, the three VITE_ variables must be there, or the site would be built without a backend.
+      - name: Check deploy configuration
         id: check
+        env:
+          HAS_ROLE: ${{ secrets.AWS_DEPLOY_ROLE_ARN != '' }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          VITE_APPSYNC_URL: ${{ vars.VITE_APPSYNC_URL }}
+          VITE_USER_POOL_ID: ${{ vars.VITE_USER_POOL_ID }}
+          VITE_USER_POOL_CLIENT_ID: ${{ vars.VITE_USER_POOL_CLIENT_ID }}
         run: |
-          if [ -n "${{ secrets.AWS_DEPLOY_ROLE_ARN }}" ] && [ -n "${{ vars.AWS_REGION }}" ]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            MSG="AWS_DEPLOY_ROLE_ARN secret and/or AWS_REGION variable are not set — skipping deploy. See README.md's 'CI/CD setup (one-time)' section."
+          if [ "$HAS_ROLE" != true ] || [ -z "$AWS_REGION" ]; then
+            MSG="AWS_DEPLOY_ROLE_ARN secret and/or AWS_REGION variable not set, skipping deploy. See README.md, 'CI/CD setup (one-time)'."
             echo "::notice::$MSG"
             echo "$MSG" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
+          for name in VITE_APPSYNC_URL VITE_USER_POOL_ID VITE_USER_POOL_CLIENT_ID; do
+            [ -n "${!name}" ] || { echo "::error::Repository variable $name is not set. See README.md, 'CI/CD setup (one-time)'."; exit 1; }
+          done
+          echo "configured=true" >> "$GITHUB_OUTPUT"
 
+  build:
+    needs: check
+    if: needs.check.outputs.configured == 'true'
+    runs-on: ubuntu-latest
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: steps.check.outputs.configured == 'true'
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        if: steps.check.outputs.configured == 'true'
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      # Nothing here needs an install script: esbuild's only makes its command start faster, husky's sets up git hooks.
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      # --noEmit: otherwise tsc leaves .js files next to the sources that synth reads.
+      - name: Check
+        run: |
+          npm --prefix infra run lint
+          npm --prefix infra run build -- --noEmit
+          npm --prefix web run lint
+
+      # The backend's addresses end up in the public bundle (see web/src/lib/config.ts), so they are not secret.
+      - name: Build frontend
+        working-directory: web
+        run: npm run build
+        env:
+          VITE_APPSYNC_URL: ${{ vars.VITE_APPSYNC_URL }}
+          VITE_USER_POOL_ID: ${{ vars.VITE_USER_POOL_ID }}
+          VITE_USER_POOL_CLIENT_ID: ${{ vars.VITE_USER_POOL_CLIENT_ID }}
+
+      - name: Synthesise
+        working-directory: infra
+        run: npx cdk synth --quiet
+
+      # A tar, because an artifact loses file permissions and skips hidden files. Anyone with a GitHub account can
+      # download an artifact of a public repo: this one holds templates, Lambda code and the built site, no secrets and no account ID.
+      - name: Pack the cloud assembly
+        run: tar -C infra -cf cloud-assembly.tar cdk.out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cloud-assembly
+          path: cloud-assembly.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      url: ${{ steps.site.outputs.url }}
+    env:
+      # Nobody watches the daily run, so it stops when a change adds IAM permissions or opens a security group
+      # (without a terminal to ask on, the CDK CLI then fails). Runs started by a person deploy everything.
+      # It catches accidents and simple tampering, not someone who knows it is here: see README.md, 'CI/CD setup'.
+      REQUIRE_APPROVAL: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && 'never' || 'broadening' }}
+    steps:
+      # Only the lockfile: no project code in this job.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: /package-lock.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      # No npm cache here: the build job can write to it.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      # Just aws-cdk (it has no dependencies), with the version and checksum from our lockfile.
+      - name: Install the CDK CLI
+        run: |
+          mkdir cli
+          jq '.packages["node_modules/aws-cdk"] as $cdk
+            | if $cdk.integrity then . else error("aws-cdk is not in package-lock.json") end
+            | {name: "cli", lockfileVersion: 3, packages: {"": {name: "cli", dependencies: {"aws-cdk": $cdk.version}}, "node_modules/aws-cdk": $cdk}}' \
+            package-lock.json > cli/package-lock.json
+          jq '.packages[""]' cli/package-lock.json > cli/package.json
+          npm ci --prefix cli --ignore-scripts --no-audit --no-fund
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cloud-assembly
+
+      # An asset in a cloud assembly can name a command, which the CDK CLI then runs. Ours are all plain files, so
+      # refuse anything else before there are AWS credentials. Unpacked in its own directory, because the CLI also
+      # obeys a cdk.json in the directory it runs in.
+      - name: Unpack and check the cloud assembly
+        shell: bash
+        run: |
+          mkdir assembly
+          tar -C assembly -xf cloud-assembly.tar
+          cd assembly/cdk.out
+          refuse() { echo "::error::Cloud assembly refused: $1"; exit 1; }
+          [ -z "$(find . ! -type f ! -type d)" ] || refuse "it contains links or special files"
+          jq -e '[.artifacts[].type] - ["aws:cloudformation:stack", "cdk:asset-manifest", "cdk:tree", "cdk:feature-flag-report"] == []' manifest.json > /dev/null \
+            || refuse "unknown artifact type in manifest.json"
+          jq -r '.artifacts[] | select(.type == "cdk:asset-manifest") | .properties.file' manifest.json | while read -r file; do
+            jq -e '(.dockerImages // {}) == {} and ([(.files // {})[].source | (has("executable") | not) and (.path | test("^[A-Za-z0-9][A-Za-z0-9._-]*$"))] | all)' "./$file" > /dev/null \
+              || refuse "$file has an asset that is not a plain file"
+          done
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: Deploy backend stack
+        run: cli/node_modules/.bin/cdk deploy PoplaBackendStack --app assembly/cdk.out --require-approval "$REQUIRE_APPROVAL" --outputs-file outputs-backend.json
+
+      # The site is built before the backend is deployed, with the backend's addresses from repository variables. Stop
+      # here if they are no longer right, before a site that cannot reach its backend goes live.
+      - name: Check that the site was built for this backend
+        env:
+          VITE_APPSYNC_URL: ${{ vars.VITE_APPSYNC_URL }}
+          VITE_USER_POOL_ID: ${{ vars.VITE_USER_POOL_ID }}
+          VITE_USER_POOL_CLIENT_ID: ${{ vars.VITE_USER_POOL_CLIENT_ID }}
+        run: |
+          jq -e '.PoplaBackendStack | .ApiUrl == env.VITE_APPSYNC_URL and .UserPoolId == env.VITE_USER_POOL_ID and .UserPoolClientId == env.VITE_USER_POOL_CLIENT_ID' outputs-backend.json > /dev/null \
+            || { echo "::error::The VITE_ repository variables differ from the outputs of PoplaBackendStack. Update them (see README.md) and run this workflow again."; exit 1; }
+
+      - name: Deploy web stack
+        run: cli/node_modules/.bin/cdk deploy PoplaWebStack --app assembly/cdk.out --require-approval "$REQUIRE_APPROVAL" --outputs-file outputs-web.json
+
+      - name: Read the site's address
+        id: site
+        run: echo "url=$(jq -er .PoplaWebStack.SiteUrl outputs-web.json)" >> "$GITHUB_OUTPUT"
+
+  smoke:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26
           cache: npm
           cache-dependency-path: package-lock.json
 
       - name: Install dependencies
-        if: steps.check.outputs.configured == 'true'
-        run: npm ci
-
-      - name: Configure AWS credentials
-        if: steps.check.outputs.configured == 'true'
-        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
-        with:
-          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
-
-      # bin/popla.ts instantiates PoplaWebStack unconditionally, so even a
-      # PoplaBackendStack-only synth stages its BucketDeployment asset from
-      # web/dist — which doesn't exist yet this early (the real build, using
-      # this stack's own outputs, only happens below). An empty placeholder
-      # satisfies asset staging; "Build frontend" overwrites it before
-      # "Deploy web stack" runs.
-      - name: Placeholder frontend build
-        if: steps.check.outputs.configured == 'true'
-        run: mkdir -p web/dist && echo placeholder > web/dist/index.html
-
-      - name: Deploy backend stack
-        if: steps.check.outputs.configured == 'true'
-        working-directory: infra
-        run: npx cdk deploy PoplaBackendStack --require-approval never --outputs-file cdk-outputs.json
-
-      - name: Read backend outputs
-        if: steps.check.outputs.configured == 'true'
-        id: backend-outputs
-        working-directory: infra
-        run: echo "json=$(jq -c . cdk-outputs.json)" >> "$GITHUB_OUTPUT"
-
-      # Bakes the backend's AppSync/Cognito endpoints into the static
-      # bundle at build time (see web/src/lib/config.ts) — none of these
-      # values are account-specific (see infra/lib/backend-stack.ts).
-      - name: Build frontend
-        if: steps.check.outputs.configured == 'true'
-        working-directory: web
-        run: npm run build
-        env:
-          # steps.backend-outputs.outputs.json is empty (not just absent)
-          # when that step was skipped — fromJson('') errors out at
-          # template-evaluation time, which happens for every step's env:
-          # regardless of this step's own `if:`, failing the whole job
-          # before any runtime skip logic applies. The `|| '{}'` fallback
-          # keeps fromJson fed valid JSON in that case.
-          VITE_APPSYNC_URL: ${{ fromJson(steps.backend-outputs.outputs.json || '{}').PoplaBackendStack.ApiUrl }}
-          VITE_USER_POOL_ID: ${{ fromJson(steps.backend-outputs.outputs.json || '{}').PoplaBackendStack.UserPoolId }}
-          VITE_USER_POOL_CLIENT_ID: ${{ fromJson(steps.backend-outputs.outputs.json || '{}').PoplaBackendStack.UserPoolClientId }}
-
-      - name: Deploy web stack
-        if: steps.check.outputs.configured == 'true'
-        working-directory: infra
-        run: npx cdk deploy PoplaWebStack --require-approval never --outputs-file cdk-outputs-web.json
-
-      - name: Read web stack outputs
-        if: steps.check.outputs.configured == 'true'
-        id: web-outputs
-        working-directory: infra
-        run: echo "url=$(jq -r .PoplaWebStack.SiteUrl cdk-outputs-web.json)" >> "$GITHUB_OUTPUT"
+        run: npm ci --ignore-scripts
 
       # Catches what a plain HTTP check can't: index.html and its JS bundle
       # can both return 200 while the app itself throws on load and never
@@ -126,9 +215,9 @@ jobs:
       # white page with a fully healthy HTTP response). This actually runs
       # the page in a browser and checks the login form renders cleanly.
       - name: Install Playwright's Chromium
-        if: steps.check.outputs.configured == 'true'
         run: npx playwright install --with-deps chromium
 
       - name: Post-deploy smoke test
-        if: steps.check.outputs.configured == 'true'
-        run: node scripts/smoke-test.mjs "${{ steps.web-outputs.outputs.url }}"
+        env:
+          SITE_URL: ${{ needs.deploy.outputs.url }}
+        run: node scripts/smoke-test.mjs "$SITE_URL"

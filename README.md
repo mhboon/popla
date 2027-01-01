@@ -113,16 +113,45 @@ account/region before step 1 below.
    - **Settings → Secrets and variables → Actions → Secrets**:
      `AWS_DEPLOY_ROLE_ARN` = the ARN printed above.
    - **Settings → Secrets and variables → Actions → Variables**:
-     `AWS_REGION` = your target region (e.g. `eu-west-1`). Not sensitive,
-     so it's a variable rather than a secret.
+     `AWS_REGION` = your target region (e.g. `eu-west-1`), and the three
+     backend outputs the site is built with. None are sensitive (they are
+     in the public site), so they're variables rather than secrets.
 
-Because the role ARN is stored as a secret, GitHub automatically redacts
-it — including the AWS account ID embedded in it — from all Actions log
-output, even lines printed by `cdk deploy` itself (which otherwise prints
-ARNs containing the account ID). This is what keeps the account number
-out of a public repo's CI logs, not just out of the source code.
+   CI builds the site before it deploys anything, so the backend must
+   exist first: deploy it once from your own machine, then store its
+   outputs. Do this again if an output ever changes; the workflow stops
+   before the web stack when they differ.
 
-From here on, every push to `main` runs `.github/workflows/deploy.yml`.
+   ```bash
+   cd infra
+   npx cdk deploy PoplaBackendStack --outputs-file cdk-outputs.json
+   gh variable set VITE_APPSYNC_URL --body "$(jq -r .PoplaBackendStack.ApiUrl cdk-outputs.json)"
+   gh variable set VITE_USER_POOL_ID --body "$(jq -r .PoplaBackendStack.UserPoolId cdk-outputs.json)"
+   gh variable set VITE_USER_POOL_CLIENT_ID --body "$(jq -r .PoplaBackendStack.UserPoolClientId cdk-outputs.json)"
+   ```
+
+The secret alone does not keep the account ID out of the public logs:
+GitHub hides the exact text of a secret, not the account number inside it,
+and `cdk deploy` prints other ARNs with that number. The workflow
+therefore sets `mask-aws-account-id` where it signs in to AWS.
+
+From here on, every push to `main` runs `.github/workflows/deploy.yml`, and
+so does a daily schedule. Only its deploy job can sign in to AWS, and that
+job runs no project or dependency code, only the CDK CLI.
+
+The daily run has nobody watching, so it uses `cdk deploy --require-approval broadening`: a stack that would get new
+IAM permissions or an opened security group is not changed, and the run fails. Look at what changed (a dependency
+update?) **before you merge or start anything else**, because a run you start yourself, by merging or with Run workflow,
+deploys without asking. If it is fine, start the Deploy workflow by hand; running the failed run again keeps the check.
+
+What this does and does not stop:
+
+- It catches new statements in roles and policies, managed policies on a role or user, resource policies and security
+  group rules, as the CDK CLI shows them.
+- It does not catch changed Lambda code, a nested stack (the contents are not looked at), an IAM user or access key
+  without a policy, or newer types such as `AWS::IAM::UserPolicy`. So it stops accidents and simple tampering, not an
+  attacker who knows it is there.
+- Stacks deployed before the refused one stay deployed, and the files of the refused one are already in the CDK bucket.
 
 ## Admin users
 
