@@ -25,9 +25,9 @@ VS Code draw.io extension:
   runs `cdk deploy` against CloudFormation to update `PoplaBackendStack`
   and `PoplaWebStack`. The one account-specific value in that whole flow —
   the deploy role's ARN — exists solely as the `AWS_DEPLOY_ROLE_ARN`
-  GitHub secret, which is why it never surfaces in source or in this
-  repo's Actions logs, even though `cdk deploy` itself prints ARNs that
-  contain it. Rendered:
+  GitHub secret, so it is not in source. `cdk deploy` prints other ARNs
+  with the account ID; `mask-aws-account-id` in the workflow keeps that
+  out of this repo's Actions logs. Rendered:
   ![Deploy path diagram](docs/popla-deploy-path.png)
 
 Rendered PNGs are checked in so the diagrams show up inline on GitHub
@@ -476,9 +476,16 @@ Splitting this way means a frontend-only change can redeploy
 
 ## CI/CD (GitHub Actions)
 
-- On push to `main`: build the Lambda resolver code and the frontend,
-  then `cdk deploy` both stacks in order (`PoplaBackendStack` before
-  `PoplaWebStack`, since the web stack needs the backend's outputs).
+- On push to `main`, and daily, in separate jobs: **build** (install,
+  checks, frontend, `cdk synth`; no AWS access), **deploy** (the only job
+  that can assume the AWS role; runs just the CDK CLI on the build's
+  output, `PoplaBackendStack` before `PoplaWebStack`) and **smoke** (loads
+  the live site; no AWS access).
+- The frontend is built with the backend's outputs from GitHub Actions
+  variables (`VITE_*`). They only change if the API or user pool is
+  replaced; the deploy job compares them and stops before the web stack
+  if they differ.
+- The daily run stops at changes that add permissions; see `README.md`.
 - AWS authentication via GitHub's OIDC provider assuming a scoped IAM
   role — no long-lived AWS access keys stored as GitHub secrets.
 

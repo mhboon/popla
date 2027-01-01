@@ -42,10 +42,9 @@ const GITHUB_ID_REGEX = /^[0-9]+$/;
  * Then copy the printed DeployRoleArn into a GitHub Actions secret named
  * AWS_DEPLOY_ROLE_ARN (Settings > Secrets and variables > Actions). CI
  * never creates or sees this stack — it only assumes the role via that
- * secret, which is why the secret mechanism matters: because the ARN is
- * registered as a GitHub secret, GitHub automatically redacts it (account
- * ID included) from all Actions log output, even output produced by
- * `cdk deploy` itself.
+ * secret. GitHub redacts the exact ARN from the logs, but not the account
+ * ID on its own or inside the other ARNs `cdk deploy` prints; the
+ * workflow's `mask-aws-account-id` setting takes care of that.
  */
 export class GithubOidcStack extends Stack {
   constructor(scope: Construct, id: string, props: GithubOidcStackProps) {
