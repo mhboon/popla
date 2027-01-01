@@ -1,8 +1,8 @@
 export type MatchdayFormat = 'MEXICANO' | 'MEXICANO_SPECIAL' | 'AMERICANO' | 'HANNE_SPECIAL';
-export type SeasonStatus = 'ACTIVE' | 'CLOSED';
-export type MatchdayStatus = 'SETUP' | 'IN_PROGRESS' | 'CLOSED';
-export type MatchStatus = 'PENDING' | 'COMPLETE';
-export type ParticipationStatus = 'JOINING' | 'WAITLISTED' | 'DECLINED';
+type SeasonStatus = 'ACTIVE' | 'CLOSED';
+type MatchdayStatus = 'SETUP' | 'IN_PROGRESS' | 'CLOSED';
+type MatchStatus = 'PENDING' | 'COMPLETE';
+type ParticipationStatus = 'JOINING' | 'WAITLISTED' | 'DECLINED';
 
 export interface Player {
   playerId: string;

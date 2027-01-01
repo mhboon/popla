@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import 'source-map-support/register';
 import * as cdk from 'aws-cdk-lib';
 import { PoplaBackendStack } from '../lib/backend-stack';
 import { PoplaWebStack } from '../lib/web-stack';

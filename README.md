@@ -6,7 +6,7 @@ rules and [`ARCHITECTURE.md`](ARCHITECTURE.md) for the system design.
 ## Repo layout
 
 - `infra/` — AWS CDK app (TypeScript): DynamoDB tables, Cognito, AppSync
-  API (native JS resolvers + two Lambda resolvers), and the S3/CloudFront
+  API (native JS resolvers + Lambda resolvers), and the S3/CloudFront
   web stack.
 - `web/` — admin frontend: React + Vite + TypeScript, plain `fetch`-based
   GraphQL client (no Apollo — the API surface is small), Cognito login via
