@@ -2,13 +2,22 @@
 # GitHub then merges them once every required check (CI, CodeQL) is green.
 # Major updates are left for a human: a merge to main deploys straight to
 # the one (production) environment.
+#
+# Auto-merge is enabled with a GitHub App token, not GITHUB_TOKEN: a merge made
+# with GITHUB_TOKEN does not trigger push workflows, so deploy.yml would not
+# run. The app's credentials must be *Dependabot* secrets (Actions secrets are
+# not readable in Dependabot-triggered runs):
+#   AUTOMERGE_APP_CLIENT_ID, AUTOMERGE_APP_PRIVATE_KEY
+# The app needs Contents, Pull requests and Workflows: read and write, and must
+# be installed on this repo. Without the secrets this job fails on purpose.
 name: Dependabot auto-merge
 
 on: pull_request
 
+# GITHUB_TOKEN only reads PR metadata; the merge uses the app token.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+  pull-requests: read
 
 jobs:
   automerge:
@@ -20,9 +29,32 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Check app credentials are configured
+        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        env:
+          CLIENT_ID: ${{ secrets.AUTOMERGE_APP_CLIENT_ID }}
+          PRIVATE_KEY: ${{ secrets.AUTOMERGE_APP_PRIVATE_KEY }}
+        run: |
+          if [ -z "$CLIENT_ID" ] || [ -z "$PRIVATE_KEY" ]; then
+            echo "::error::Auto-merge is not enabled: set the Dependabot secrets AUTOMERGE_APP_CLIENT_ID and AUTOMERGE_APP_PRIVATE_KEY, then re-run this job."
+            exit 1
+          fi
+
+      - id: app-token
+        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.AUTOMERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AUTOMERGE_APP_PRIVATE_KEY }}
+          # Scoped to this repository only (no owner/repositories inputs).
+          permission-contents: write
+          permission-pull-requests: write
+          # Needed to merge github-actions updates, which edit workflow files.
+          permission-workflows: write
+
       - name: Enable auto-merge (non-major only)
         if: steps.meta.outputs.update-type != 'version-update:semver-major'
         run: gh pr merge --auto --squash "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
