@@ -20,7 +20,7 @@ export class GraphQLError extends Error {
 async function currentIdToken(fallback: string): Promise<string> {
   try {
     const session = await getCurrentSession();
-    return session?.getIdToken().getJwtToken() ?? fallback;
+    return session?.idToken.toString() ?? fallback;
   } catch {
     return fallback;
   }
@@ -53,7 +53,7 @@ export async function graphqlRequest<T>(
   if (response.status === 401) {
     const refreshed = await forceRefreshSession().catch(() => null);
     if (refreshed) {
-      response = await send(refreshed.getIdToken().getJwtToken(), query, variables);
+      response = await send(refreshed.idToken.toString(), query, variables);
     }
   }
 

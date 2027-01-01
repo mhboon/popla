@@ -10,7 +10,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "amazon-cognito-identity-js": "^6.3.22",
+    "amazon-cognito-identity-js": "^10.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.8"

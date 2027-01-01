@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { CognitoUserSession } from 'amazon-cognito-identity-js';
-import { login, toAuthenticatedUser } from '../lib/auth';
+import { login, toAuthenticatedUser, type Session } from '../lib/auth';
 import { PHONE_HINT, PHONE_PATTERN } from '../lib/phone';
 import { PASSWORD_HINT } from '../lib/password';
 import { useAuth } from '../lib/useAuth';
@@ -26,7 +25,7 @@ export function LoginPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [completeNewPassword, setCompleteNewPassword] =
-    useState<((newPassword: string) => Promise<CognitoUserSession>) | null>(null);
+    useState<((newPassword: string) => Promise<Session>) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
