@@ -1,7 +1,8 @@
 # Dependabot version updates open PRs automatically on the configured
 # schedule — that's its normal behavior, not an opt-in "auto-PR" mode.
 # They still go through the same PR-only, checks-required path as any
-# other change (lint + CodeQL must pass; nothing auto-merges).
+# other change (lint + CodeQL must pass); minor/patch ones auto-merge when green
+# (see .github/workflows/dependabot-automerge.yml), major ones wait for a human.
 version: 2
 updates:
   # npm workspaces: a single root entry covers both the root package.json
