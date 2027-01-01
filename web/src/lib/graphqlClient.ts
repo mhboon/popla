@@ -1,7 +1,7 @@
 import { config } from './config';
 import { forceRefreshSession, getCurrentSession } from './auth';
 
-export class GraphQLError extends Error {
+class GraphQLError extends Error {
   constructor(message: string, public readonly errors: unknown[]) {
     super(message);
   }

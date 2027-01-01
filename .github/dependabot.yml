@@ -22,7 +22,6 @@ updates:
       npm-dependencies:
         patterns:
           - "*"
-    ignore:
 
   - package-ecosystem: "github-actions"
     directory: "/"

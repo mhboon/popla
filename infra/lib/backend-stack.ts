@@ -167,6 +167,8 @@ export class PoplaBackendStack extends Stack {
     // password", so the app can't be used to enumerate registered numbers.
     const userPoolClient = userPool.addClient('WebClient', {
       authFlows: { userSrp: true },
+      // The app signs in with SRP only; CDK otherwise turns on OAuth flows with a placeholder callback.
+      disableOAuth: true,
       preventUserExistenceErrors: true,
       // Matches CDK's own default; set explicitly for documentation —
       // long enough that nobody is asked for their password on every
